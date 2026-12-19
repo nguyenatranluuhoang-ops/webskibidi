@@ -1,0 +1,345 @@
+# -*- coding: utf-8 -*-
+import re, json, base64, io
+from PIL import Image
+
+SUB = dict(zip("0123456789+-n", "₀₁₂₃₄₅₆₇₈₉₊₋ₙ"))
+SUP = dict(zip("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻"))
+
+def fm(s):
+    """mini-markup: _2  _{2n+2}  ^{2-}  ^+  ^3"""
+    s = re.sub(r"_\{([^}]*)\}", lambda m: "".join(SUB.get(c, c) for c in m.group(1)), s)
+    s = re.sub(r"_(\d+)", lambda m: "".join(SUB[c] for c in m.group(1)), s)
+    s = re.sub(r"\^\{([^}]*)\}", lambda m: "".join(SUP.get(c, c) for c in m.group(1)), s)
+    s = re.sub(r"\^(\d*[+-]?)", lambda m: "".join(SUP.get(c, c) for c in m.group(1)), s)
+    return s
+
+M = "/home/claude/docx/word/media/"
+
+def uri(name, maxw=800, fmt="PNG", white=False):
+    im = Image.open(M + name)
+    if white or im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGBA", im.size, "white"); bg.alpha_composite(im); im = bg
+    im = im.convert("RGB")
+    if im.size[0] > maxw:
+        h = round(im.size[1] * maxw / im.size[0]); im = im.resize((maxw, h), Image.LANCZOS)
+    b = io.BytesIO()
+    if fmt == "JPEG":
+        im.save(b, "JPEG", quality=82, optimize=True)
+        return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+    im.save(b, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()
+
+IMG = {
+    "serine": uri("image8.png", 300),
+    "ir": uri("image9.png", 700),
+    "distill": uri("image10.png", 440),
+    "ms120": uri("image11.png", 900),
+    "ms134": uri("image12.png", 600),
+    "hexyl": uri("image13.png", 420),
+    "ms114": uri("image16.jpeg", 700, "JPEG"),
+    "ethylacetate": uri("image17.png", 420),
+    "baso4": uri("image20.png", 227, "JPEG"),
+    "ms152": uri("image21.png", 340),
+    "carotene": uri("image22.png", 1000, white=True),
+}
+
+def mcq(q, question, opts, key, hint, exp, img=None):
+    d = {"id": f"m{q}", "question": fm(question), "options": [fm(o) for o in opts],
+         "correctIndex": "ABCD".index(key), "hint": fm(hint), "explanation": fm(exp)}
+    if img: d["image"] = IMG[img]
+    return d
+
+# ---------------------------------------------------------------- PHẦN I (câu mới + câu đã sửa)
+NEW = {}
+def add(*a, **k):
+    d = mcq(*a, **k); NEW[a[0]] = d
+
+add(12, "Cho ba dung dịch riêng biệt NH_4NO_3, Fe_2(SO_4)_3, NaNO_3. Thuốc thử dùng để nhận biết các dung dịch trên là",
+    ["NaOH.", "BaCl_2.", "AgNO_3.", "HCl."], "A",
+    "Quan sát hiện tượng: khí mùi khai, kết tủa màu nâu đỏ, không hiện tượng.",
+    "Dùng NaOH: NH_4NO_3 tạo khí NH_3 mùi khai; Fe_2(SO_4)_3 tạo kết tủa Fe(OH)_3 màu nâu đỏ; NaNO_3 không có hiện tượng.")
+add(17, "Dãy gồm tất cả các chất khi tác dụng với HNO_3 thì HNO_3 chỉ thể hiện tính acid là:",
+    ["CaCO_3, Cu(OH)_2, Fe(OH)_2, FeO.", "CuO, NaOH, FeCO_3, Fe_2O_3.",
+     "Fe(OH)_3, Na_2CO_3, Fe_2O_3, NH_3.", "KOH, FeS, K_2CO_3, Cu(OH)_2."], "C",
+    "HNO_3 chỉ thể hiện tính acid khi chất kia không bị oxi hóa (số oxi hóa không đổi).",
+    "Fe(OH)_3, Na_2CO_3, Fe_2O_3, NH_3 đều phản ứng kiểu trao đổi/acid–base (NH_3 + HNO_3 → NH_4NO_3). Các dãy còn lại có Fe(OH)_2, FeO, FeCO_3, FeS là chất khử, bị HNO_3 oxi hóa.")
+add(20, "Sulfur dioxide luôn thể hiện tính khử trong các phản ứng với",
+    ["O_2, nước Br_2, dung dịch KMnO_4.", "dung dịch NaOH, O_2, dung dịch KMnO_4.",
+     "O_2, nước Br_2, H_2S.", "dung dịch KOH, CaO, nước Br_2."], "A",
+    "Tính khử: S trong SO_2 tăng số oxi hóa từ +4 lên +6.",
+    "SO_2 bị oxi hóa (S^{+4} → S^{+6}) bởi O_2, nước Br_2, KMnO_4. NaOH, KOH, CaO là phản ứng acid–base; với H_2S thì SO_2 thể hiện tính oxi hóa.")
+add(21, "Phát biểu nào sau đây không đúng?",
+    ["Sulfur dioxide là một trong các tác nhân làm ô nhiễm khí quyển, gây mưa acid.",
+     "Khi núi lửa hoạt động, khí sinh ra có hydrogen sulfide và sulfur dioxide.",
+     "Sulfur dioxide là khí độc, mùi hắc, gây viêm đường hô hấp ở người.",
+     "Ở điều kiện thường, sulfur dioxide là chất lỏng không màu, dễ bay hơi."], "D",
+    "Nhớ trạng thái tồn tại của SO_2 ở điều kiện thường.",
+    "Ở điều kiện thường SO_2 là chất khí không màu, mùi hắc, độc, tan nhiều trong nước; không phải chất lỏng.")
+add(24, "Hóa học hữu cơ là",
+    ["Ngành hóa học chuyên nghiên cứu các hợp chất có trong tự nhiên.",
+     "Ngành hóa học chuyên nghiên cứu các hợp chất của carbon.",
+     "Ngành hóa học chuyên nghiên cứu về các hợp chất hữu cơ.",
+     "Ngành hóa học chuyên nghiên cứu các chất trong cơ thể sống."], "C",
+    "Định nghĩa gắn với đối tượng nghiên cứu là hợp chất hữu cơ.",
+    "Hóa học hữu cơ là ngành hóa học chuyên nghiên cứu về các hợp chất hữu cơ. (Không phải mọi hợp chất của carbon đều là hợp chất hữu cơ, ví dụ CO, CO_2.)")
+add(25, "Dãy các hợp chất nào sau đây là hợp chất hữu cơ?",
+    ["CH_4, C_2H_6, CO.", "C_6H_6, CH_4, C_2H_5OH.", "CH_4, C_2H_2, CO_2.", "C_2H_2, C_2H_6O, BaCO_3."], "B",
+    "Loại các chất là oxide của carbon và muối carbonate.",
+    "C_6H_6, CH_4, C_2H_5OH đều là hợp chất hữu cơ. CO, CO_2 và muối carbonate (BaCO_3) được xếp vào hợp chất vô cơ.")
+add(26, "Dựa vào thành phần phân tử, hợp chất hữu cơ được chia thành mấy loại chính?",
+    ["1.", "2.", "3.", "4."], "B",
+    "Một loại chỉ chứa C, H; loại còn lại chứa thêm nguyên tố khác.",
+    "Có 2 loại: hydrocarbon (chỉ gồm C và H) và dẫn xuất của hydrocarbon (ngoài C, H còn có O, N, halogen,...).")
+add(27, "Dãy nào sau đây là dẫn xuất của hydrocarbon?",
+    ["CH_3NO_2, CaCO_3, C_6H_6.", "C_2H_6O, C_6H_6, CH_3NO_2.",
+     "CH_3NO_2, C_2H_6O, C_2H_3O_2Na.", "C_2H_6O, C_6H_6, CaCO_3."], "C",
+    "Dẫn xuất hydrocarbon ngoài C, H còn có nguyên tố khác; loại hydrocarbon (C_6H_6) và chất vô cơ (CaCO_3).",
+    "CH_3NO_2, C_2H_6O, C_2H_3O_2Na đều là hợp chất hữu cơ chứa thêm N, O, Na nên là dẫn xuất của hydrocarbon. C_6H_6 là hydrocarbon, CaCO_3 là chất vô cơ.")
+add(28, "Nhóm chức là",
+    ["Là nhóm nguyên tử khác biệt trong chất hữu cơ.", "Là nguyên tử bất kì trong phân tử chất hữu cơ.",
+     "Là nhóm nguyên tử có cấu trúc không gian đặc biệt mà trong đó các nguyên tử liên kết với nhau không theo quy tắc hoá trị nào.",
+     "Là nguyên tử hoặc nhóm nguyên tử trong phân tử gây ra những tính chất hoá học đặc trưng của hợp chất hữu cơ."], "D",
+    "Nhóm chức quyết định tính chất hóa học đặc trưng của hợp chất.",
+    "Nhóm chức là nguyên tử hoặc nhóm nguyên tử trong phân tử gây ra những tính chất hóa học đặc trưng của hợp chất hữu cơ (ví dụ –OH, –CHO, –COOH, –NH_2).")
+add(30, "Cho hợp chất hữu cơ X có công thức cấu tạo như hình bên (L-serine). X không chứa loại nhóm chức nào sau đây?",
+    ["Alcohol.", "Aldehyde.", "Amine.", "Carboxyl."], "B",
+    "Quan sát các nhóm –OH, –NH_2, –COOH trong hình.",
+    "L-serine là HO–CH_2–CH(NH_2)–COOH: có nhóm –OH (alcohol), –NH_2 (amine), –COOH (carboxyl) và không có nhóm –CHO (aldehyde).", img="serine")
+add(31, "Trên phổ hồng ngoại của hợp chất hữu cơ X có hấp thụ đặc trưng ở 3281 cm^{-1}. Chất X có thể là chất nào trong các chất dưới đây?",
+    ["CH_3NHCH_3.", "CH_3CHO.", "CH_3CH_2COOH.", "CH_3COCH_3."], "A",
+    "Vùng ~3300–3500 cm^{-1} đặc trưng cho liên kết N–H hoặc O–H.",
+    "Hấp thụ ở khoảng 3300–3500 cm^{-1} đặc trưng cho liên kết N–H. Trong các chất đã cho chỉ CH_3NHCH_3 (amine) có N–H; CH_3CHO và CH_3COCH_3 chỉ có C=O (~1700 cm^{-1}).")
+add(34, "Chất lỏng cần tách được chuyển sang pha hơi, rồi làm lạnh cho hơi ngưng tụ, thu lấy chất lỏng ở khoảng nhiệt độ thích hợp. Đây là cách tiến hành của phương pháp nào?",
+    ["Phương pháp chưng cất.", "Phương pháp chiết.", "Phương pháp kết tinh.", "Sắc kí cột."], "A",
+    "Bay hơi rồi ngưng tụ.",
+    "Hóa hơi chất lỏng rồi ngưng tụ hơi, thu chất lỏng ở khoảng nhiệt độ sôi thích hợp là phương pháp chưng cất.")
+add(35, "Dùng phương pháp nào sau đây để tách và tinh chế chất rắn?",
+    ["Phương pháp chưng cất.", "Phương pháp chiết.", "Phương pháp kết tinh.", "Sắc kí cột."], "C",
+    "Hòa tan nóng, để nguội cho tinh thể tách ra.",
+    "Kết tinh dùng để tách và tinh chế chất rắn dựa vào độ tan khác nhau theo nhiệt độ.")
+add(36, "Phương pháp tách biệt và tinh chế hỗn hợp các chất rắn dựa vào độ tan khác nhau và sự thay đổi độ tan của chúng theo nhiệt độ là phương pháp",
+    ["Phương pháp chưng cất.", "Phương pháp chiết.", "Phương pháp kết tinh.", "Sắc kí cột."], "C",
+    "Từ khóa: độ tan thay đổi theo nhiệt độ.",
+    "Đây là nguyên tắc của phương pháp kết tinh.")
+add(37, "Để phân tích dư lượng thuốc bảo vệ thực vật trong nông sản người ta dùng phương pháp",
+    ["Phương pháp chưng cất.", "Phương pháp chiết.", "Phương pháp kết tinh.", "Sắc kí cột."], "D",
+    "Dư lượng thuốc rất nhỏ và lẫn nhiều chất khác, cần phương pháp tách và phân tích chất có hàm lượng nhỏ.",
+    "Sắc kí (sắc kí cột) có khả năng tách các chất có hàm lượng rất nhỏ, khó tách khỏi nhau nên được dùng để phân tích dư lượng thuốc bảo vệ thực vật. (Đề cương gốc ghi đáp án B – chiết; chiết chỉ là bước lấy mẫu, đã sửa thành D.)")
+add(38, "Phương pháp chiết nào sau đây thường dùng để tách các chất hữu cơ hòa tan trong nước?",
+    ["Chiết lỏng – lỏng.", "Chiết lỏng – rắn.", "Chiết rắn – rắn.", "Chiết lỏng – khí."], "A",
+    "Hỗn hợp ban đầu là dung dịch lỏng.",
+    "Chất hữu cơ hòa tan trong nước (pha lỏng) được tách bằng dung môi hữu cơ không tan trong nước: chiết lỏng – lỏng.")
+add(39, "Phương pháp dùng dung môi lỏng hòa tan chất hữu cơ để tách chúng ra khỏi hỗn hợp rắn là",
+    ["Chiết lỏng – lỏng.", "Chiết lỏng – rắn.", "Phương pháp kết tinh.", "Sắc kí cột."], "B",
+    "Hỗn hợp ban đầu ở thể rắn, dung môi ở thể lỏng.",
+    "Dùng dung môi lỏng hòa tan chất cần tách từ hỗn hợp rắn là chiết lỏng – rắn (ví dụ ngâm dược liệu trong rượu).")
+add(40, "Phương pháp dùng để tách các chất hữu cơ có hàm lượng nhỏ và khó tách ra khỏi nhau là",
+    ["Phương pháp chưng cất.", "Phương pháp chiết.", "Phương pháp kết tinh.", "Sắc kí cột."], "D",
+    "Phương pháp dựa vào sự phân bố khác nhau giữa pha tĩnh và pha động.",
+    "Sắc kí cột tách được các chất có hàm lượng nhỏ, tính chất gần giống nhau, khó tách bằng các phương pháp khác.")
+add(41, "Sử dụng các cột thủy tinh có chứa các chất hấp phụ dạng bột trong sắc kí cột thuộc pha nào sau đây?",
+    ["Pha động.", "Pha lỏng.", "Pha tĩnh.", "Pha rắn."], "C",
+    "Chất hấp phụ nằm yên trong cột.",
+    "Chất hấp phụ dạng bột (silica gel, alumina...) giữ cố định trong cột là pha tĩnh; dung môi chảy qua cột là pha động.")
+add(42, "Thực hiện thí nghiệm chưng cất ethanol từ dung dịch ethanol – nước (hình bên). Chuẩn bị: rượu nấu thủ công, bình cầu có nhánh 250 mL, nhiệt kế, ống sinh hàn, ống đong, bình tam giác, đá bọt, nguồn nhiệt. Tiến hành: cho 60 mL rượu vào bình cầu (chất lỏng không quá 2/3 thể tích), thêm vài viên đá bọt, lắp dụng cụ, đun nóng từ từ; khi nhiệt độ trên nhiệt kế ổn định chính là nhiệt độ sôi của hỗn hợp; khi nhiệt độ bắt đầu tăng trở lại thì tắt nguồn nhiệt.\n"
+    "(1) Nhiệt độ sôi của ethanol thấp hơn nhiệt độ sôi của hỗn hợp ethanol và nước.\n(2) Nhiệt độ sôi của hỗn hợp ethanol và nước thấp hơn nhiệt độ sôi của nước.\n(3) Độ cồn của sản phẩm lớn hơn rượu ban đầu do sản phẩm tinh khiết hơn, lẫn ít nước hơn.\n(4) Bình hứng thu được nước nguyên chất.\n(5) Đá bọt có vai trò điều hòa quá trình sôi, tránh hiện tượng quá sôi.\nSố phát biểu đúng là",
+    ["2.", "3.", "4.", "5."], "C",
+    "Ethanol sôi ở 78,3 °C, nước sôi ở 100 °C; chất dễ bay hơi hơn sẽ sang bình hứng trước.",
+    "Các phát biểu (1), (2), (3), (5) đúng. Phát biểu (4) sai vì bình hứng thu được ethanol (đã giàu ethanol), không phải nước nguyên chất. Vậy có 4 phát biểu đúng.", img="distill")
+add(43, "Công thức phân tử không thể cho ta biết:",
+    ["Số lượng các nguyên tố trong hợp chất.", "Tỉ lệ giữa các nguyên tố trong hợp chất.",
+     "Hàm lượng mỗi nguyên tố trong hợp chất.", "Cấu trúc phân tử hợp chất hữu cơ."], "D",
+    "CTPT chỉ cho biết số nguyên tử mỗi nguyên tố.",
+    "Công thức phân tử cho biết thành phần và số nguyên tử mỗi nguyên tố nhưng không cho biết trật tự liên kết, tức cấu trúc phân tử.")
+add(45, "Công thức tổng quát cho ta biết",
+    ["Số lượng các nguyên tố trong hợp chất.", "Tỉ lệ giữa các nguyên tố trong hợp chất.",
+     "Cấu trúc phân tử hợp chất hữu cơ.", "Thành phần nguyên tố trong hợp chất."], "D",
+    "Công thức tổng quát dùng chữ cái (x, y, z, n) thay cho số nguyên tử.",
+    "Công thức tổng quát (ví dụ C_xH_yO_z) chỉ cho biết thành phần các nguyên tố trong hợp chất.")
+add(46, "Công thức đơn giản nhất (CTĐGN) cho ta biết:",
+    ["Số lượng các nguyên tố trong hợp chất.", "Tỉ lệ giữa các nguyên tố trong hợp chất.",
+     "Cấu trúc phân tử hợp chất hữu cơ.", "Tất cả đều sai."], "B",
+    "CTĐGN là tỉ lệ tối giản số nguyên tử.",
+    "CTĐGN biểu thị tỉ lệ tối giản về số nguyên tử của các nguyên tố trong phân tử.")
+add(47, "Phát biểu nào sau đây đúng? Công thức đơn giản nhất của hợp chất hữu cơ là",
+    ["Công thức biểu thị số nguyên tử của mỗi nguyên tố trong phân tử.",
+     "Công thức biểu thị tỉ lệ tối giản về số nguyên tử của các nguyên tố trong phân tử.",
+     "Công thức biểu thị tỉ lệ phần trăm số mol của mỗi nguyên tố trong phân tử.",
+     "Công thức biểu thị tỉ lệ số nguyên tử C và H có trong phân tử."], "B",
+    "Từ khóa: tỉ lệ tối giản.",
+    "CTĐGN biểu thị tỉ lệ tối giản về số nguyên tử của các nguyên tố trong phân tử.")
+add(48, "Tỉ lệ (tối giản) số nguyên tử C, H, O trong phân tử C_2H_4O_2 lần lượt là",
+    ["2 : 4 : 2.", "1 : 2 : 1.", "2 : 4 : 1.", "1 : 2 : 2."], "B",
+    "Chia các chỉ số cho ước chung lớn nhất (2).",
+    "C : H : O = 2 : 4 : 2 = 1 : 2 : 1 (CTĐGN là CH_2O).")
+add(49, "Vitamin A (retinol) có công thức phân tử C_20H_30O, công thức đơn giản nhất của vitamin A là:",
+    ["C_2H_3O.", "C_20H_30O.", "C_4H_6O.", "C_4H_6O_2."], "B",
+    "Tìm ước chung lớn nhất của 20, 30 và 1.",
+    "Ước chung lớn nhất của 20, 30, 1 là 1 nên tỉ lệ C : H : O = 20 : 30 : 1 không thể rút gọn; CTĐGN trùng với CTPT là C_20H_30O.")
+add(51, "Cho phổ khối lượng của hydrocarbon A như hình vẽ (peak ion phân tử có giá trị m/z lớn nhất). Mặt khác, khi phân tích hàm lượng các nguyên tố trong A xác định được carbon chiếm 90% về khối lượng. Công thức phân tử của A là",
+    ["C_9H_12.", "C_9H_20.", "C_7H_4O_2.", "C_7H_7."], "A",
+    "Peak ion phân tử có m/z = 120 nên M = 120; A là hydrocarbon chỉ có C và H.",
+    "M = 120. Số C = 120 × 90% / 12 = 9; số H = 120 × 10% / 1 = 12. Vậy CTPT của A là C_9H_12.", img="ms120")
+add(52, "Hợp chất hữu cơ A có thành phần về khối lượng các nguyên tố là 71,642% C; 4,478% H; còn lại là oxygen. Phổ khối lượng của A được cho như hình vẽ. Công thức phân tử của A là",
+    ["C_8H_6O_2.", "C_9H_10O.", "C_4H_6O.", "C_6H_14O_3."], "A",
+    "Peak ion phân tử ở m/z = 134.",
+    "M = 134. Số C = 134 × 71,642% / 12 = 8; số H = 134 × 4,478% / 1 = 6; số O = (134 − 96 − 6)/16 = 2. Vậy A là C_8H_6O_2.", img="ms134")
+add(53, "Cấu tạo hóa học là",
+    ["số lượng liên kết giữa các nguyên tử trong phân tử.", "các loại liên kết giữa các nguyên tử trong phân tử.",
+     "thứ tự liên kết giữa các nguyên tử trong phân tử.", "bản chất liên kết giữa các nguyên tử trong phân tử."], "C",
+    "Thuyết cấu tạo hóa học nhấn mạnh trật tự liên kết.",
+    "Cấu tạo hóa học là thứ tự liên kết giữa các nguyên tử trong phân tử.")
+add(54, "Theo thuyết cấu tạo hóa học, nguyên tử carbon có hóa trị",
+    ["I.", "II.", "III.", "IV."], "D",
+    "Carbon thuộc nhóm IVA.",
+    "Trong hợp chất hữu cơ, carbon luôn có hóa trị IV.")
+add(55, "Nhận xét nào sau đây không đúng?",
+    ["Hợp chất hữu cơ là hợp chất của carbon.", "Trong các hợp chất hữu cơ, carbon luôn có hóa trị IV.",
+     "Mỗi hợp chất hữu cơ có một trật tự liên kết giữa các nguyên tử trong phân tử.",
+     "Trong hợp chất hữu cơ, oxygen có hóa trị I hoặc II."], "D",
+    "Nhớ hóa trị của oxygen trong hợp chất hữu cơ.",
+    "Trong hợp chất hữu cơ, oxygen luôn có hóa trị II (không phải I hoặc II) nên phát biểu D không đúng.")
+add(57, "Trong những dãy chất sau đây, dãy nào có các chất là đồng phân của nhau?",
+    ["CH_3OCH_3, CH_3CHO.", "C_2H_5OH, CH_3OCH_3.", "CH_3CH_2CH_2CH_2OH, C_2H_5OH.", "C_4H_10, C_6H_6."], "B",
+    "Đồng phân phải có cùng công thức phân tử.",
+    "C_2H_5OH và CH_3OCH_3 cùng có CTPT C_2H_6O nhưng cấu tạo khác nhau nên là đồng phân. Các dãy còn lại khác CTPT.")
+add(58, "Chất nào sau đây có đồng phân hình học?",
+    ["CH_2=CH–C≡CH.", "CH_3–CH=CH–CH=CH_2.", "CH_2=CH–Cl.", "CH_2=CH–CH=CH_2."], "B",
+    "Mỗi carbon của liên kết đôi phải gắn với hai nhóm thế khác nhau.",
+    "CH_3–CH=CH–CH=CH_2: carbon C2 gắn (H, CH_3), carbon C3 gắn (H, CH=CH_2) – đều có 2 nhóm thế khác nhau nên có đồng phân cis–trans. Các chất còn lại có carbon ở nối đôi gắn 2 nguyên tử H giống nhau. (Đề cương gốc ghi sai công thức là CH_3CH=CHCCH=CH_2, đã sửa lại.)")
+add(60, "Các chất hữu cơ có tính chất hóa học tương tự nhau và thành phần phân tử hơn kém nhau một hay nhiều nhóm CH_2 được gọi là các chất",
+    ["đồng vị.", "đồng đẳng.", "đồng phân.", "đồng khối."], "B",
+    "Hơn kém nhau nhóm CH_2.",
+    "Các chất có tính chất hóa học tương tự nhau, hơn kém nhau một hay nhiều nhóm CH_2 là đồng đẳng.")
+add(61, "Cho các chất: C_6H_5OH (X); C_6H_5CH_2OH (Y); HOC_6H_4OH (Z); C_6H_5CH_2CH_2OH (T). Các chất đồng đẳng của nhau là:",
+    ["X, Z, T.", "Y, T.", "X, Z.", "Y, Z."], "B",
+    "Đồng đẳng: cùng loại nhóm chức, cấu tạo tương tự, hơn kém nhau CH_2.",
+    "Y (C_6H_5CH_2OH) và T (C_6H_5CH_2CH_2OH) đều là alcohol thơm, hơn kém nhau một nhóm CH_2 nên là đồng đẳng. X là phenol, Z là phenol hai chức nên không cùng dãy.")
+add(62, "Chất nào sau đây là đồng đẳng của CH_3COOCH_3?",
+    ["CH_3CH_2–CH_2–COOH.", "CH_3CH(CH_3)COOH.", "HCOOCH_3.", "HO–CH_2–CH_2–CHO."], "C",
+    "CH_3COOCH_3 là ester no, đơn chức, mạch hở.",
+    "HCOOCH_3 cũng là ester no, đơn chức, mạch hở và kém CH_3COOCH_3 một nhóm CH_2 nên là đồng đẳng. Hai chất acid là đồng phân của ester; chất D khác nhóm chức.")
+add(63, "Đặc điểm nào sau đây là của hydrocarbon no?",
+    ["Chỉ có liên kết đôi.", "Chỉ có liên kết đơn.", "Có ít nhất một vòng no.", "Có ít nhất một liên kết đôi."], "B",
+    "Hydrocarbon no không có liên kết bội.",
+    "Hydrocarbon no chỉ chứa liên kết đơn C–C và C–H.")
+add(65, "Tên gọi của chất có công thức CH_4 là",
+    ["Methane.", "Propane.", "Pentane.", "Hexane."], "A",
+    "Chất đầu dãy alkane (1 carbon).",
+    "CH_4 có 1 nguyên tử carbon, tên là methane.")
+add(66, "Công thức cấu tạo sau có tên gọi là:",
+    ["2-methyl-3-butylpentane.", "3-ethyl-2-methylheptane.", "3-isopropylheptane.", "2-methyl-3-ethylheptane."], "B",
+    "Chọn mạch chính dài nhất (7 C), đánh số từ phía gần nhánh, gọi tên nhánh theo thứ tự chữ cái.",
+    "Mạch chính dài nhất có 7 C (heptane); nhánh methyl ở C2 và ethyl ở C3. Gọi tên theo thứ tự chữ cái (ethyl trước methyl): 3-ethyl-2-methylheptane.", img="hexyl")
+add(68, "Phát biểu nào sau đây không đúng?",
+    ["Ở điều kiện thường, các alkane từ C_1 đến C_4 ở trạng thái khí, từ C_5 đến khoảng C_18 ở trạng thái lỏng, từ khoảng C_18 trở đi ở trạng thái rắn.",
+     "Nhiệt độ nóng chảy, nhiệt độ sôi và khối lượng riêng của alkane nói chung đều giảm theo chiều tăng số nguyên tử carbon trong phân tử.",
+     "Alkane không tan trong nước nhưng tan trong dung môi không phân cực như dầu, mỡ.",
+     "Alkane đều là những chất không màu."], "B",
+    "Phân tử khối tăng thì tương tác van der Waals tăng.",
+    "Khi số nguyên tử carbon tăng, nhiệt độ nóng chảy, nhiệt độ sôi và khối lượng riêng của alkane đều tăng (không giảm).")
+add(69, "Phát biểu nào sau đây không đúng?",
+    ["Trong phân tử alkane chỉ có các liên kết xích-ma σ bền vững.",
+     "Alkane tương đối trơ về mặt hóa học, ở nhiệt độ thường không phản ứng với acid, base và các chất oxi hóa mạnh như KMnO_4.",
+     "Khi chiếu sáng hoặc đốt nóng hỗn hợp alkane và chlorine sẽ xảy ra phản ứng thế các nguyên tử carbon trong alkane bởi chlorine.",
+     "Trong phân tử alkane chỉ có các liên kết đơn C–H và C–C."], "C",
+    "Phản ứng thế halogen của alkane thay thế nguyên tử nào?",
+    "Phản ứng thế của alkane với Cl_2 (as) là thế nguyên tử hydrogen bằng chlorine, không phải thế nguyên tử carbon.")
+add(72, "Hiện nay, nhiều nơi ở nông thôn đang sử dụng hầm biogas để xử lí chất thải trong chăn nuôi gia súc, cung cấp nhiên liệu cho việc đun nấu. Chất dễ cháy trong khí biogas là",
+    ["Cl_2.", "CH_4.", "CO_2.", "N_2."], "B",
+    "Biogas chủ yếu là khí methane.",
+    "Thành phần chính của biogas là methane (CH_4) – chất dễ cháy; CO_2 và N_2 không cháy, Cl_2 là chất độc.")
+
+# ---------------------------------------------------------------- PHẦN II mới
+def tf(pid, question, hint, stmts, img=None):
+    d = {"id": pid, "question": fm(question), "hint": fm(hint),
+         "statements": [{"id": k, "text": fm(t), "correct": c, "explanation": fm(e)} for k, t, c, e in stmts]}
+    if img: d["image"] = IMG[img]
+    return d
+
+TF_NEW = {}
+TF_NEW[4] = tf("tf4", "Muối ammonium được sử dụng rộng rãi trong đời sống và sản xuất, đặc biệt được dùng làm phân bón trong nông nghiệp. Cho các phát biểu sau:",
+    "Muối ammonium gồm cation NH_4^+ và anion gốc acid.",
+    [("a", "Muối ammonium tồn tại dưới dạng tinh thể ion, phân tử gồm cation ammonium và anion hydroxide.", False,
+      "Muối ammonium gồm cation NH_4^+ và anion gốc acid (Cl^-, NO_3^-, SO_4^{2-},...), không phải anion hydroxide OH^-."),
+     ("b", "Tất cả muối ammonium đều dễ tan trong nước, khi tan điện li hoàn toàn thành cation ammonium và anion gốc acid.", True,
+      "Các muối ammonium đều tan tốt và là chất điện li mạnh."),
+     ("c", "Dung dịch muối ammonium phản ứng với dung dịch base đặc, nóng thấy thoát ra khí làm hồng phenolphtalein.", True,
+      "NH_4^+ + OH^- → NH_3↑ + H_2O; khí NH_3 làm dung dịch phenolphtalein chuyển hồng."),
+     ("d", "Khi nhiệt phân các muối ammonium luôn có khí NH_3 thoát ra.", False,
+      "Không phải muối nào cũng giải phóng NH_3, ví dụ NH_4NO_2 → N_2 + 2H_2O; NH_4NO_3 → N_2O + 2H_2O.")])
+TF_NEW[5] = tf("tf5", "Hiện tượng phú dưỡng là hiện tượng nguồn nước dư quá nhiều chất dinh dưỡng (nitrogen, phosphorus). Một số đặc điểm và nguyên nhân của hiện tượng này là:",
+    "Phú dưỡng liên quan đến sự bùng nổ của tảo và phân hủy chất hữu cơ.",
+    [("a", "Nước trong hồ, ao có màu xanh đen do lượng chất hữu cơ và chất dinh dưỡng có mặt trong nước.", True,
+      "Tảo phát triển mạnh khiến nước chuyển màu xanh đậm, xanh đen."),
+     ("b", "Tầng nước ở độ sâu thấp có mùi hôi: lượng chất hữu cơ nhiều có thể gây ra tình trạng phân hủy và sản sinh khí độc, gây mùi hôi.", True,
+      "Chất hữu cơ phân hủy yếm khí sinh ra các khí như H_2S, NH_3 gây mùi hôi."),
+     ("c", "Khi hàm lượng nitrogen trong nước đạt 20 μg/L và hàm lượng phosphorus đạt 300 μg/L sẽ gây hiện tượng phú dưỡng.", False,
+      "Số liệu bị đảo ngược: nitrogen phải ở mức cao hơn nhiều so với phosphorus (cỡ 300 μg/L N và 20 μg/L P mới gây phú dưỡng)."),
+     ("d", "Nước thải, đầm nuôi trồng thủy sản, sự dư thừa thức ăn chăn nuôi, phân bón hóa học... gây hiện tượng phú dưỡng.", True,
+      "Đây là các nguồn thải giàu N, P là nguyên nhân chính gây phú dưỡng.")])
+TF_NEW[7] = tf("tf7", "Cho dãy các chất: CH_4; C_6H_6; C_6H_5–OH; C_2H_5ZnI; C_2H_5PH_2. Các phát biểu sau đây, phát biểu nào đúng, phát biểu nào sai?",
+    "Hydrocarbon chỉ chứa C và H.",
+    [("a", "Các chất trong dãy đều là hydrocarbon.", False, "Chỉ CH_4 và C_6H_6 là hydrocarbon; C_6H_5OH, C_2H_5ZnI, C_2H_5PH_2 còn có O, Zn, I, P."),
+     ("b", "Có 2 chất là hydrocarbon.", True, "Hai hydrocarbon là CH_4 và C_6H_6."),
+     ("c", "Các chất trong dãy đều là hợp chất hữu cơ.", True, "Cả 5 chất đều có carbon liên kết với các nguyên tố khác (C_2H_5ZnI là hợp chất cơ kim) nên đều là hợp chất hữu cơ."),
+     ("d", "Có 3 hợp chất vô cơ và 2 hợp chất hữu cơ.", False, "Cả 5 chất đều là hợp chất hữu cơ, không có hợp chất vô cơ.")])
+TF_NEW[8] = tf("tf8", "Nói về đặc điểm chung của các phân tử hợp chất hữu cơ thì phát biểu sau đây là đúng hay sai?",
+    "Hợp chất hữu cơ chủ yếu tạo bởi các phi kim.",
+    [("a", "Thành phần nguyên tố chủ yếu là C và H.", True, "Hợp chất hữu cơ nhất thiết có C, thường có H, ngoài ra có O, N, halogen,..."),
+     ("b", "Liên kết hóa học chủ yếu là liên kết ion.", False, "Liên kết chủ yếu là liên kết cộng hóa trị."),
+     ("c", "Liên kết hóa học chủ yếu là liên kết cộng hóa trị.", True, "Các nguyên tử trong phân tử hữu cơ chủ yếu liên kết với nhau bằng liên kết cộng hóa trị."),
+     ("d", "Phản ứng hóa học xảy ra nhanh.", False, "Phản ứng của hợp chất hữu cơ thường xảy ra chậm, theo nhiều hướng, cần đun nóng hoặc xúc tác.")])
+TF_NEW[10] = tf("tf10", "Tinh chế đường đỏ thành đường trắng: đường làm từ mật mía chưa tinh luyện gọi là đường đỏ, có chứa chất màu và tạp chất. Để tinh luyện: hòa tan đường đỏ vào nước nóng, thêm than hoạt tính để khử màu, khuấy, lọc để thu dung dịch trong suốt không màu; cô bớt nước, để nguội thu được đường trắng dạng tinh thể. Cho các phát biểu sau:",
+    "Hòa tan nóng rồi làm nguội cho tinh thể tách ra.",
+    [("a", "Tinh chế đường đỏ thành đường trắng là phương pháp kết tinh.", True, "Hòa tan, cô bớt nước, để nguội thu tinh thể là phương pháp kết tinh."),
+     ("b", "Tinh chế đường đỏ thành đường trắng là phương pháp chiết lỏng – rắn.", False, "Quá trình không dùng dung môi để hòa tách chất từ hỗn hợp rắn mà là kết tinh."),
+     ("c", "Đường trắng tinh khiết hơn đường đỏ.", True, "Chất màu và tạp chất đã được loại bỏ nên đường trắng tinh khiết hơn."),
+     ("d", "Có thể thay than hoạt tính bằng nước chlorine.", False, "Nước chlorine có tính oxi hóa mạnh, có thể phản ứng với đường và tạo sản phẩm độc hại; than hoạt tính chỉ hấp phụ chất màu.")])
+TF_NEW[11] = tf("tf11", "Safrol là chất có trong tinh dầu xá xị (hay gù hương), dùng làm hương liệu trong thực phẩm. Phổ MS của safrol cho thấy phân tử khối là 162. Kết quả phân tích nguyên tố cho thấy %C = 74,07%; %H = 6,18%; %O = 19,75% theo khối lượng. Cho các phát biểu về safrol:",
+    "Tính tỉ lệ C : H : O rồi dùng M = 162 để tìm CTPT.",
+    [("a", "Công thức đơn giản nhất của safrol là C_5H_5O.", True, "C : H : O = 74,07/12 : 6,18/1 : 19,75/16 = 6,17 : 6,18 : 1,23 ≈ 5 : 5 : 1."),
+     ("b", "Trong phân tử safrol có số nguyên tử H gấp 6 lần số nguyên tử O.", False, "CTPT là C_10H_10O_2 nên số H gấp 5 lần số O."),
+     ("c", "Safrol có công thức phân tử trùng với công thức đơn giản nhất.", False, "CTĐGN C_5H_5O có M = 81, còn M(safrol) = 162 nên CTPT không trùng CTĐGN."),
+     ("d", "Công thức phân tử của safrol là C_10H_10O_2.", True, "(C_5H_5O)_n có M = 81n = 162 ⇒ n = 2 ⇒ C_10H_10O_2.")])
+TF_NEW[12] = tf("tf12", "Phân tích thành phần nguyên tố của hợp chất hữu cơ X thu được %C = 84,21% và %H = 15,79% (theo khối lượng). Phân tử khối của X được xác định từ phổ khối lượng như hình, với peak ion phân tử có giá trị m/z lớn nhất.",
+    "Peak ion phân tử ở m/z = 114.",
+    [("a", "Phân tử khối của hợp chất hữu cơ X là 114 u.", True, "Peak ion phân tử có m/z lớn nhất = 114 ⇒ M = 114."),
+     ("b", "Hợp chất hữu cơ X chứa C, H và oxygen.", False, "%C + %H = 84,21% + 15,79% = 100% nên X chỉ chứa C và H (hydrocarbon)."),
+     ("c", "Công thức đơn giản nhất của hợp chất hữu cơ X là C_4H_9.", True, "C : H = 84,21/12 : 15,79/1 = 7,02 : 15,79 ≈ 4 : 9."),
+     ("d", "Trong số các đồng phân của X có hợp chất isooctane là thành phần chính trong xăng, dầu.", True, "M = 114 ⇒ (C_4H_9)_n = 57n = 114 ⇒ n = 2 ⇒ C_8H_18; isooctane (2,2,4-trimethylpentane) là một đồng phân của C_8H_18.")],
+    img="ms114")
+TF_NEW[13] = tf("tf13", "Hợp chất hữu cơ X (ethyl acetate) có công thức cấu tạo như hình bên. Cho các phát biểu sau:",
+    "Đếm số C, số liên kết đôi và số H trong công thức.",
+    [("a", "X có 6 nguyên tử carbon trong phân tử.", False, "X là CH_3COOC_2H_5 có 4 nguyên tử carbon."),
+     ("b", "Trong một phân tử X có 1 liên kết đôi.", True, "Chỉ có 1 liên kết đôi C=O."),
+     ("c", "Công thức phân tử của X là C_4H_8O_2.", True, "X gồm 4 C, 8 H, 2 O ⇒ C_4H_8O_2."),
+     ("d", "Công thức đơn giản nhất của X là CH_2O.", False, "C : H : O = 4 : 8 : 2 = 2 : 4 : 1 ⇒ CTĐGN là C_2H_4O.")],
+    img="ethylacetate")
+TF_NEW[14] = tf("tf14", "Cho các chất sau: CH_3CH_2CH_2CH_3 (1); CH_2=CH–CH_2–CH_3 (2); CH_3–CH=CH–CH_3 (3); CH_2=CH–CH=CH_2 (4); (CH_3)_2CH–CH_2CH_3 (5); CH_2=C(CH_3)–CH_3 (6); CH_2=C(CH_3)CH_2CH_3 (7).",
+    "Xác định CTPT của từng chất: (1) C_4H_10; (2),(3),(6) C_4H_8; (4) C_4H_6; (5) C_5H_12; (7) C_5H_10.",
+    [("a", "Các chất (2), (3) và (7) là đồng phân của nhau.", False, "(7) là C_5H_10, khác CTPT với (2), (3) là C_4H_8."),
+     ("b", "Các chất (1), (4) và (5) là đồng phân của nhau.", False, "(1) là C_4H_10, (4) là C_4H_6, (5) là C_5H_12: khác CTPT."),
+     ("c", "Các chất (2), (6) và (7) là đồng phân của nhau.", False, "(7) là C_5H_10 nên không là đồng phân của (2), (6) là C_4H_8."),
+     ("d", "Các chất (2), (3) và (6) là đồng phân của nhau.", True, "Cả ba đều có CTPT C_4H_8 và cấu tạo khác nhau.")])
+
+# ---------------------------------------------------------------- PHẦN III mới
+def sh(pid, question, answer, hint, exp, img=None):
+    d = {"id": pid, "question": fm(question), "answer": answer, "hint": fm(hint), "explanation": fm(exp)}
+    if img: d["image"] = IMG[img]
+    return d
+
+SH_NEW = {}
+SH_NEW[7] = sh("s7", "Một loại thuốc cản quang được đóng gói như hình bên (nhãn: Barium sulfate suspension 60% w/v, 41% w/w; Net contents 355 mL). Hãy tính khối lượng barium sulfate (gam) có trong chai được ghi như nhãn trên.",
+    "213", "60% w/v nghĩa là 60 g chất tan trong 100 mL huyền phù.",
+    "m(BaSO_4) = 355 × 60 / 100 = 213 gam.", img="baso4")
+SH_NEW[9] = sh("s9", "Ngâm rượu dược liệu. Cách tiến hành: cho dược liệu vào lọ, bình hoặc hũ; đổ một lượng rượu phù hợp rồi bịt kín, đặt ở nơi tối, mát; ngâm 10 – 15 ngày, mùa đông có thể ngâm lâu hơn. Cho các phát biểu sau:\n(1) Ngâm dược liệu áp dụng phương pháp chiết lỏng – rắn.\n(2) Ngâm dược liệu áp dụng phương pháp chiết lỏng – lỏng.\n(3) Tách lấy chất hữu cơ ra khỏi một hỗn hợp ở thể rắn.\n(4) Tách lấy chất hữu cơ ra khỏi một hỗn hợp ở thể lỏng.\nXác định số phát biểu đúng?",
+    "2", "Dược liệu ở thể rắn, rượu là dung môi lỏng.",
+    "Ngâm dược liệu (rắn) trong rượu (dung môi lỏng) là chiết lỏng – rắn ⇒ (1) đúng, (2) sai; mục đích là tách chất hữu cơ khỏi hỗn hợp rắn ⇒ (3) đúng, (4) sai. Có 2 phát biểu đúng.")
+SH_NEW[10] = sh("s10", "Methyl salicylate thường có mặt trong thành phần của một số thuốc giảm đau, thuốc xoa bóp, cao dán dùng điều trị đau lưng, căng cơ, bong gân... Thành phần phần trăm về khối lượng các nguyên tố trong phân tử methyl salicylate là 63,16% C; 5,26% H và 31,58% O. Phổ MS của methyl salicylate được cho như hình. Tổng số nguyên tử các nguyên tố trong phân tử methyl salicylate là bao nhiêu?",
+    "19", "Peak ion phân tử ở m/z = 152.",
+    "M = 152. Số C = 152 × 63,16% / 12 = 8; số H = 152 × 5,26% / 1 = 8; số O = 152 × 31,58% / 16 = 3 ⇒ C_8H_8O_3. Tổng số nguyên tử = 8 + 8 + 3 = 19.", img="ms152")
+SH_NEW[11] = sh("s11", "β-carotene là tiền chất của vitamin A, giúp cơ thể ngăn chặn tình trạng mù lòa, lành mạnh hóa hệ miễn dịch, có công thức cấu tạo như hình. Xác định số nguyên tử carbon có trong β-carotene?",
+    "40", "β-carotene có công thức phân tử C_40H_56.",
+    "β-carotene gồm mạch polyene dài mang 2 vòng 6 cạnh ở hai đầu và các nhóm methyl; công thức phân tử là C_40H_56 ⇒ có 40 nguyên tử carbon.", img="carotene")
